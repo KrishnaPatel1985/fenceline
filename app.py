@@ -8,10 +8,6 @@ import streamlit as st
 
 
 API_BASE_URL = os.environ.get("FENCELINE_API_URL", "http://localhost:8000").rstrip("/")
-UNPROTECTED_API_BASE_URL = os.environ.get(
-    "FENCELINE_UNPROTECTED_API_URL", ""
-).rstrip("/")
-UNPROTECTED_API_KEY = os.environ.get("FENCELINE_UNPROTECTED_API_KEY", "")
 DEFAULT_MODEL = os.environ.get("FENCELINE_CLIENT_MODEL", "gpt-4o-mini")
 REQUEST_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
 
@@ -29,15 +25,12 @@ def post_chat(
     base_url: str,
     model: str,
     messages: list[dict[str, str]],
-    api_key: str = "",
 ) -> tuple[int, dict[str, Any]]:
     """Send an ordinary OpenAI-compatible HTTP request."""
-    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     try:
         response = httpx.post(
             completion_url(base_url),
             json={"model": model, "messages": messages, "stream": False},
-            headers=headers,
             timeout=REQUEST_TIMEOUT,
         )
     except httpx.HTTPError as exc:
@@ -115,13 +108,13 @@ def render_finding(finding: dict[str, Any], expanded: bool = False) -> None:
 def set_latest_evidence(
     original: str,
     evidence: dict[str, Any],
-    protected: bool,
+    toggle_on: bool,
 ) -> None:
     redacted = evidence.get("redacted_prompt")
     st.session_state.latest = {
         "original": original,
-        "sent": redacted if protected and isinstance(redacted, str) else original,
-        "protected": protected,
+        "sent": redacted if isinstance(redacted, str) else None,
+        "toggle_on": toggle_on,
         "evidence": evidence,
     }
 
@@ -135,31 +128,36 @@ def render_side_panel() -> None:
 
     evidence = latest["evidence"]
     verdict = evidence.get("verdict")
-    if latest["protected"] and verdict:
+    if not latest["toggle_on"]:
+        st.sidebar.info("OFF · Safe counterfactual view")
+
+    if verdict:
         if verdict == "BLOCK":
             st.sidebar.error("BLOCK · Nothing was forwarded")
         elif verdict == "REDACT":
             st.sidebar.warning("REDACT · Protected")
         else:
             st.sidebar.success("ALLOW · Protected")
-    elif latest["protected"]:
-        st.sidebar.warning("No Fenceline evidence was returned.")
     else:
-        st.sidebar.error("Protection OFF")
+        st.sidebar.warning("No Fenceline evidence was returned.")
 
     st.sidebar.subheader("Counterfactual")
     left, right = st.sidebar.columns(2)
     with left:
-        st.caption("Without protection")
+        st.caption("Would be sent without protection")
         st.code(latest["original"], language=None, wrap_lines=True)
     with right:
-        st.caption("Actually sent")
+        st.caption("Actually sent by Fenceline")
         if verdict == "BLOCK":
             st.info("Nothing forwarded")
+        elif latest["sent"] is None:
+            st.info("Outbound text unavailable")
         else:
             st.code(latest["sent"], language=None, wrap_lines=True)
 
-    st.sidebar.subheader("Findings")
+    st.sidebar.subheader(
+        "Suppressed findings" if not latest["toggle_on"] else "Findings"
+    )
     findings = findings_from(evidence)
     if not findings:
         st.sidebar.caption("No findings.")
@@ -183,11 +181,10 @@ def chat_tab(model: str) -> None:
     if protection:
         st.caption("ON · Messages pass through Fenceline before they reach the model.")
     else:
-        st.caption("OFF · Messages go directly to the configured unprotected endpoint.")
-        if not UNPROTECTED_API_BASE_URL:
-            st.warning(
-                "Set FENCELINE_UNPROTECTED_API_URL to use the chat with protection off."
-            )
+        st.caption(
+            "OFF · Counterfactual demo: raw text is shown as what would have "
+            "left, but Fenceline still protects every request."
+        )
 
     for message in st.session_state.messages:
         with st.chat_message(message["role"]):
@@ -201,26 +198,15 @@ def chat_tab(model: str) -> None:
             else:
                 st.markdown(message["content"])
 
-    prompt = st.chat_input(
-        "Message the model",
-        disabled=not protection and not UNPROTECTED_API_BASE_URL,
-    )
+    prompt = st.chat_input("Message the model")
     if not prompt:
         return
 
     st.session_state.messages.append({"role": "user", "content": prompt})
-    outbound_messages = [
-        {"role": message["role"], "content": message["content"]}
-        for message in st.session_state.messages
-        if not message.get("blocked")
-        and not message.get("error")
-        and not message.get("not_forwarded")
-    ]
-    target_url = API_BASE_URL if protection else UNPROTECTED_API_BASE_URL
-    api_key = "" if protection else UNPROTECTED_API_KEY
+    outbound_messages = [{"role": "user", "content": prompt}]
 
-    with st.spinner("Checking and sending…" if protection else "Sending…"):
-        status, payload = post_chat(target_url, model, outbound_messages, api_key)
+    with st.spinner("Checking and sending…"):
+        status, payload = post_chat(API_BASE_URL, model, outbound_messages)
 
     evidence = evidence_from(payload)
     set_latest_evidence(prompt, evidence, protection)

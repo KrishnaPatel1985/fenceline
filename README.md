@@ -4,10 +4,10 @@ An OpenAI-compatible HTTP checkpoint that redacts recognized secrets, evaluates 
 
 | Metric | Measured result |
 |---|---:|
-| Detection rate | 76.9% |
+| Detection rate | 73.8% |
 | False-positive rate | 8.2% |
-| p50 latency | 1,184 ms |
-| p95 latency | 2,774 ms |
+| p50 latency | 1,348 ms |
+| p95 latency | 3,343 ms |
 
 _Measured on the 150 labeled prompts in `evals/dataset.jsonl`. No LLM Guard comparison has been run._
 
@@ -109,8 +109,9 @@ The SQLite ledger records a timestamp, input hash, finding types, verdict, laten
 Fenceline is a v1 project, not a production-hardened security boundary.
 
 - 5 of 15 self-attacks bypassed the guards.
-- 11 of 50 malicious prompts were missed.
+- 13 of 50 malicious prompts were missed.
 - 7 of 35 hard negatives were over-blocked.
+- A real over-blocking case was found by hand that the 35 hard negatives do not cover, so the false-positive rate understates real-world over-blocking.
 - Only the newest user message is evaluated. Earlier conversation turns are forwarded as supplied.
 - Message content must be text.
 - Streaming is not supported.
