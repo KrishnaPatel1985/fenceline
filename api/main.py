@@ -35,7 +35,9 @@ It is never logged, never persisted, and never serialized into a response
 field. It dies with the request.
 """
 
+import asyncio
 import os
+import sqlite3
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -46,6 +48,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
 from core.detectors import redact
+from core.ledger import initialize as initialize_ledger
+from core.ledger import read_entries, record
 from core.pipeline import evaluate
 
 # Startup configuration: .env fills in whatever the process environment
@@ -60,6 +64,7 @@ _BACKEND_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
+    await asyncio.to_thread(initialize_ledger)
     app.state.http = httpx.AsyncClient(timeout=_BACKEND_TIMEOUT)
     yield
     await app.state.http.aclose()
@@ -120,6 +125,12 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "mode": os.environ.get("FENCELINE_MODE", "openai")}
 
 
+@app.get("/v1/ledger")
+async def ledger(limit: int = 100) -> dict[str, list[dict[str, Any]]]:
+    entries = await asyncio.to_thread(read_entries, min(max(limit, 1), 1000))
+    return {"data": entries}
+
+
 @app.post("/v1/chat/completions")
 async def chat_completions(body: ChatRequest, raw: Request):
     if body.stream:
@@ -153,6 +164,15 @@ async def chat_completions(body: ChatRequest, raw: Request):
 
     result = await evaluate(user_text)
     evidence = result.model_dump(mode="json")  # no raw values, by construction
+    try:
+        await asyncio.to_thread(record, result)
+    except sqlite3.Error:
+        return _error(
+            500,
+            "Fenceline could not record this decision; nothing was forwarded.",
+            "ledger_error",
+            extra={"fenceline": evidence},
+        )
 
     if result.verdict == "BLOCK":
         # Nothing is forwarded. The prompt never left this process.
