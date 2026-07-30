@@ -49,6 +49,7 @@ from typing import Any
 import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
@@ -64,6 +65,16 @@ load_dotenv()
 # Hard ceiling on evaluated input, to bound cost per request (R12).
 _MAX_INPUT_CHARS = int(os.environ.get("FENCELINE_MAX_INPUT_CHARS", "24000"))
 
+_CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        "FENCELINE_CORS_ORIGINS", "http://localhost:5173"
+    ).split(",")
+    if origin.strip()
+]
+if "*" in _CORS_ORIGINS:
+    raise ValueError("FENCELINE_CORS_ORIGINS must list explicit origins")
+
 _BACKEND_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
 
 
@@ -76,6 +87,13 @@ async def _lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Fenceline", lifespan=_lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 
 
 class ChatMessage(BaseModel):

@@ -1,0 +1,153 @@
+:root {
+  color-scheme: light;
+  background: #f7f8fa;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+#root {
+  width: 100%;
+  max-width: none;
+  min-height: 100svh;
+  margin: 0;
+  border: 0;
+  text-align: left;
+}
+
+body {
+  min-width: 320px;
+  background: #f7f8fa;
+}
+
+.chat {
+  width: min(100%, 800px);
+  min-height: 100svh;
+  margin: 0 auto;
+  padding: 56px 24px 132px;
+}
+
+.message-list {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message-row {
+  display: flex;
+}
+
+.message-row--user {
+  justify-content: flex-end;
+}
+
+.message-row--assistant {
+  justify-content: flex-start;
+}
+
+.message {
+  width: fit-content;
+  max-width: min(78%, 620px);
+  padding: 14px 18px;
+  border-radius: 16px;
+}
+
+.message-row--user .message {
+  color: #ffffff;
+  background: #20242c;
+  border-bottom-right-radius: 5px;
+}
+
+.message-row--assistant .message {
+  color: #242933;
+  background: #ffffff;
+  border: 1px solid #e1e4e9;
+  border-bottom-left-radius: 5px;
+}
+
+.message-author {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  opacity: 0.68;
+  text-transform: uppercase;
+}
+
+.message p {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.composer {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 18px 24px 24px;
+  background: linear-gradient(
+    to bottom,
+    rgb(247 248 250 / 0%),
+    #f7f8fa 28%
+  );
+}
+
+.composer-inner {
+  width: min(100%, 752px);
+  margin: 0 auto;
+}
+
+.composer input {
+  width: 100%;
+  padding: 15px 18px;
+  color: #20242c;
+  font: inherit;
+  background: #ffffff;
+  border: 1px solid #d7dbe1;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgb(24 32 48 / 8%);
+}
+
+.composer input::placeholder {
+  color: #858b95;
+}
+
+.composer input:focus {
+  border-color: #757d89;
+  outline: 3px solid rgb(68 76 90 / 12%);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 600px) {
+  .chat {
+    padding: 32px 16px 116px;
+  }
+
+  .message-list {
+    gap: 18px;
+  }
+
+  .message {
+    max-width: 88%;
+  }
+
+  .composer {
+    padding: 14px 16px 18px;
+  }
+}
