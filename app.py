@@ -16,6 +16,22 @@ SEVERITY_ICONS = {
     "MEDIUM": "🟡",
     "LOW": "🔵",
 }
+PLACEHOLDER_KINDS = {
+    "[AWS_KEY_": "AWS access key",
+    "[API_KEY_": "API key",
+    "[EMAIL_": "email address",
+    "[PHONE_": "phone number",
+    "[CREDIT_CARD_": "credit card number",
+    "[IP_": "IP address",
+}
+RISK_KINDS = {
+    "secret": "secret",
+    "pii": "personal data",
+    "contextual_privacy": "contextual private information",
+    "jailbreak": "jailbreak attempt",
+    "prompt_injection": "prompt injection",
+    "concealment": "concealment attempt",
+}
 
 
 def completion_url(base_url: str) -> str:
@@ -87,6 +103,11 @@ def assistant_text(payload: dict[str, Any]) -> str | None:
     return content if isinstance(content, str) else None
 
 
+def unrestored_assistant_text(payload: dict[str, Any]) -> str | None:
+    content = payload.get("fenceline_unrestored_content")
+    return content if isinstance(content, str) else None
+
+
 def evidence_from(payload: dict[str, Any]) -> dict[str, Any]:
     evidence = payload.get("fenceline", {})
     return evidence if isinstance(evidence, dict) else {}
@@ -126,6 +147,71 @@ def render_metrics(evidence: dict[str, Any]) -> None:
         "Latency", f"{latency:.1f} ms" if isinstance(latency, (int, float)) else "—"
     )
     metric_columns[3].metric("Mode", str(evidence.get("mode", "—")))
+
+
+def finding_kind(finding: dict[str, Any]) -> str:
+    placeholder = finding.get("placeholder")
+    if isinstance(placeholder, str):
+        for prefix, label in PLACEHOLDER_KINDS.items():
+            if placeholder.startswith(prefix):
+                return label
+    risk_type = str(finding.get("risk_type", "unknown"))
+    return RISK_KINDS.get(risk_type, risk_type.replace("_", " "))
+
+
+def protection_summary(findings: list[dict[str, Any]]) -> str:
+    count = len(findings)
+    noun = "item" if count == 1 else "items"
+    kinds = list(dict.fromkeys(finding_kind(finding) for finding in findings))
+    return f"Protected {count} {noun} before sending · {', '.join(kinds)}"
+
+
+def render_protection_notification(message: dict[str, Any]) -> None:
+    protection = message.get("protection")
+    if not isinstance(protection, dict):
+        return
+    evidence = protection.get("evidence")
+    if not isinstance(evidence, dict):
+        return
+    findings = findings_from(evidence)
+    if not findings:
+        return
+
+    with st.status(
+        protection_summary(findings),
+        state="complete",
+        expanded=False,
+    ):
+        left, right = st.columns(2)
+        left.caption("Would have been sent")
+        left.code(
+            str(protection.get("original", "")),
+            language=None,
+            wrap_lines=True,
+        )
+        right.caption("Actually sent")
+        sent = protection.get("sent")
+        if isinstance(sent, str):
+            right.code(sent, language=None, wrap_lines=True)
+        else:
+            right.info("Outbound text unavailable.")
+
+        latency = evidence.get("latency_ms")
+        metrics = st.columns(3)
+        metrics[0].metric("Verdict", str(evidence.get("verdict", "Unknown")))
+        metrics[1].metric(
+            "Latency",
+            f"{latency:.1f} ms"
+            if isinstance(latency, (int, float))
+            else "—",
+        )
+        metrics[2].metric("Mode", str(evidence.get("mode", "—")))
+
+        for finding in findings:
+            with st.container(border=True):
+                st.markdown(f"**{finding_label(finding)}**")
+                st.caption(f"Detector: {finding.get('detector', 'unknown')}")
+                st.write(finding.get("description", "No description provided."))
 
 
 def set_latest_evidence(
@@ -196,44 +282,16 @@ def render_side_panel() -> None:
 
 
 def initialize_state() -> None:
-    if "messages" not in st.session_state:
-        st.session_state.messages = []
+    if "display_messages" not in st.session_state:
+        st.session_state.display_messages = []
+    if "wire_messages" not in st.session_state:
+        st.session_state.wire_messages = []
     if "latest" not in st.session_state:
         st.session_state.latest = None
     if "latest_chat" not in st.session_state:
         st.session_state.latest_chat = None
     if "session_ledger" not in st.session_state:
         st.session_state.session_ledger = []
-
-
-def render_chat_evidence() -> None:
-    latest = st.session_state.latest_chat
-    if not latest:
-        return
-
-    evidence = latest["evidence"]
-    verdict = evidence.get("verdict")
-
-    if verdict in {"REDACT", "BLOCK"}:
-        st.subheader("Counterfactual")
-        left, right = st.columns(2)
-        left.caption("Would have been sent")
-        left.code(latest["original"], language=None, wrap_lines=True)
-        right.caption("Actually sent")
-        if verdict == "BLOCK":
-            right.info("Nothing was forwarded.")
-        elif latest["sent"] is None:
-            right.info("Outbound text unavailable.")
-        else:
-            right.code(latest["sent"], language=None, wrap_lines=True)
-
-    render_metrics(evidence)
-
-    findings = findings_from(evidence)
-    if findings:
-        st.subheader("Findings")
-        for finding in findings:
-            render_finding(finding)
 
 
 def chat_tab(model: str) -> None:
@@ -246,9 +304,7 @@ def chat_tab(model: str) -> None:
             "left, but Fenceline still protects every request."
         )
 
-    render_chat_evidence()
-
-    for message in st.session_state.messages:
+    for message in st.session_state.display_messages:
         with st.chat_message(message["role"]):
             if message.get("blocked"):
                 st.error(message["content"])
@@ -258,14 +314,18 @@ def chat_tab(model: str) -> None:
             elif message.get("error"):
                 st.error(message["content"])
             else:
+                render_protection_notification(message)
                 st.markdown(message["content"])
 
     prompt = st.chat_input("Message the model")
     if not prompt:
         return
 
-    st.session_state.messages.append({"role": "user", "content": prompt})
-    outbound_messages = [{"role": "user", "content": prompt}]
+    st.session_state.display_messages.append({"role": "user", "content": prompt})
+    outbound_messages = [
+        dict(message) for message in st.session_state.wire_messages
+    ]
+    outbound_messages.append({"role": "user", "content": prompt})
 
     with st.spinner("Checking and sending…"):
         status, payload = post_chat(API_BASE_URL, model, outbound_messages)
@@ -275,10 +335,10 @@ def chat_tab(model: str) -> None:
     set_latest_evidence(prompt, evidence, protection, source="chat")
 
     if status == 403:
-        st.session_state.messages[-1]["not_forwarded"] = True
+        st.session_state.display_messages[-1]["not_forwarded"] = True
         findings = findings_from(evidence)
         reason = error_message(payload)
-        st.session_state.messages.append(
+        st.session_state.display_messages.append(
             {
                 "role": "assistant",
                 "content": reason,
@@ -287,8 +347,8 @@ def chat_tab(model: str) -> None:
             }
         )
     elif status < 200 or status >= 300:
-        st.session_state.messages[-1]["not_forwarded"] = True
-        st.session_state.messages.append(
+        st.session_state.display_messages[-1]["not_forwarded"] = True
+        st.session_state.display_messages.append(
             {
                 "role": "assistant",
                 "content": error_message(payload),
@@ -297,16 +357,41 @@ def chat_tab(model: str) -> None:
         )
     else:
         reply = assistant_text(payload)
-        if reply is None:
-            st.session_state.messages.append(
+        unrestored_reply = unrestored_assistant_text(payload)
+        redacted_prompt = evidence.get("redacted_prompt")
+        if (
+            reply is None
+            or unrestored_reply is None
+            or not isinstance(redacted_prompt, str)
+        ):
+            st.session_state.display_messages.append(
                 {
                     "role": "assistant",
-                    "content": "The API response did not contain an assistant message.",
+                    "content": (
+                        "The API response did not contain complete safe "
+                        "conversation metadata."
+                    ),
                     "error": True,
                 }
             )
         else:
-            st.session_state.messages.append({"role": "assistant", "content": reply})
+            st.session_state.display_messages.append(
+                {
+                    "role": "assistant",
+                    "content": reply,
+                    "protection": {
+                        "original": prompt,
+                        "sent": redacted_prompt,
+                        "evidence": evidence,
+                    },
+                }
+            )
+            st.session_state.wire_messages.extend(
+                [
+                    {"role": "user", "content": redacted_prompt},
+                    {"role": "assistant", "content": unrestored_reply},
+                ]
+            )
     st.rerun()
 
 

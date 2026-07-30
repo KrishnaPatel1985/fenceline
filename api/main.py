@@ -16,6 +16,11 @@ By construction it contains no raw values (see core/schemas.py); OpenAI
 SDKs ignore fields they don't recognize. This field is what the dashboard
 will read later — the UI gets no privileged access.
 
+Successful responses also carry "fenceline_unrestored_content": the first
+assistant message exactly as the backend returned it, before request-local
+placeholder restoration. The Streamlit client keeps that safe version in
+conversation memory so restored values are not sent back on later turns.
+
 Backends (R8) — all speak the OpenAI wire format, chosen by FENCELINE_MODE:
 
     openai      https://api.openai.com/v1      needs OPENAI_API_KEY
@@ -212,12 +217,17 @@ async def chat_completions(body: ChatRequest, raw: Request):
         return JSONResponse(status_code=response.status_code, content=upstream_body)
 
     data = response.json()
+    unrestored_content: str | None = None
     for choice in data.get("choices", []):
         content = choice.get("message", {}).get("content")
         if isinstance(content, str):
+            if unrestored_content is None:
+                unrestored_content = content
             choice["message"]["content"] = _restore(content, restoration_map)
 
     data["fenceline"] = evidence
+    if unrestored_content is not None:
+        data["fenceline_unrestored_content"] = unrestored_content
     return data
 
 
