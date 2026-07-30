@@ -10,6 +10,12 @@ import streamlit as st
 API_BASE_URL = os.environ.get("FENCELINE_API_URL", "http://localhost:8000").rstrip("/")
 DEFAULT_MODEL = os.environ.get("FENCELINE_CLIENT_MODEL", "gpt-4o-mini")
 REQUEST_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
+SEVERITY_ICONS = {
+    "CRITICAL": "🔴",
+    "HIGH": "🟠",
+    "MEDIUM": "🟡",
+    "LOW": "🔵",
+}
 
 
 def completion_url(base_url: str) -> str:
@@ -93,11 +99,16 @@ def findings_from(evidence: dict[str, Any]) -> list[dict[str, Any]]:
     return [finding for finding in findings if isinstance(finding, dict)]
 
 
-def render_finding(finding: dict[str, Any], expanded: bool = False) -> None:
+def finding_label(finding: dict[str, Any]) -> str:
     risk_type = str(finding.get("risk_type", "unknown")).replace("_", " ").title()
     severity = str(finding.get("severity", "unknown")).upper()
+    icon = SEVERITY_ICONS.get(severity, "⚪")
+    return f"{icon} {severity} · {risk_type}"
+
+
+def render_finding(finding: dict[str, Any], expanded: bool = False) -> None:
     detector = str(finding.get("detector", "unknown"))
-    with st.expander(f"{severity} · {risk_type}", expanded=expanded):
+    with st.expander(finding_label(finding), expanded=expanded):
         st.markdown(f"**Detector:** `{detector}`")
         st.write(finding.get("description", "No description provided."))
         placeholder = finding.get("placeholder")
@@ -105,66 +116,81 @@ def render_finding(finding: dict[str, Any], expanded: bool = False) -> None:
             st.markdown(f"**Replacement:** `{placeholder}`")
 
 
+def render_metrics(evidence: dict[str, Any]) -> None:
+    verdict = evidence.get("verdict")
+    latency = evidence.get("latency_ms")
+    metric_columns = st.columns(4)
+    metric_columns[0].metric("Verdict", str(verdict or "Unknown"))
+    metric_columns[1].metric("Findings", len(findings_from(evidence)))
+    metric_columns[2].metric(
+        "Latency", f"{latency:.1f} ms" if isinstance(latency, (int, float)) else "—"
+    )
+    metric_columns[3].metric("Mode", str(evidence.get("mode", "—")))
+
+
 def set_latest_evidence(
     original: str,
     evidence: dict[str, Any],
     toggle_on: bool,
+    source: str,
 ) -> None:
     redacted = evidence.get("redacted_prompt")
-    st.session_state.latest = {
+    latest = {
         "original": original,
         "sent": redacted if isinstance(redacted, str) else None,
         "toggle_on": toggle_on,
         "evidence": evidence,
     }
+    st.session_state.latest = latest
+    if source == "chat":
+        st.session_state.latest_chat = latest
+
+
+def record_session_request(evidence: dict[str, Any]) -> None:
+    latency = evidence.get("latency_ms")
+    st.session_state.session_ledger.append(
+        {
+            "verdict": evidence.get("verdict"),
+            "latency_ms": latency if isinstance(latency, (int, float)) else None,
+        }
+    )
 
 
 def render_side_panel() -> None:
-    st.sidebar.header("Protection evidence")
+    st.sidebar.header("Ledger")
+    st.sidebar.caption("This session only")
+    entries = st.session_state.session_ledger
+    blocked = sum(entry["verdict"] == "BLOCK" for entry in entries)
+    latencies = [
+        entry["latency_ms"]
+        for entry in entries
+        if isinstance(entry["latency_ms"], (int, float))
+    ]
+    average_latency = sum(latencies) / len(latencies) if latencies else None
+    ledger_columns = st.sidebar.columns(3)
+    ledger_columns[0].metric("Requests", len(entries))
+    ledger_columns[1].metric("Blocked", blocked)
+    ledger_columns[2].metric(
+        "Avg latency",
+        f"{average_latency:.0f} ms" if average_latency is not None else "—",
+    )
+
+    st.sidebar.divider()
+    st.sidebar.subheader("Latest findings")
     latest = st.session_state.get("latest")
     if not latest:
-        st.sidebar.caption("Send a message to see findings and the outbound text.")
+        st.sidebar.caption("Send or inspect text to see findings.")
         return
 
     evidence = latest["evidence"]
-    verdict = evidence.get("verdict")
     if not latest["toggle_on"]:
         st.sidebar.info("OFF · Safe counterfactual view")
 
-    if verdict:
-        if verdict == "BLOCK":
-            st.sidebar.error("BLOCK · Nothing was forwarded")
-        elif verdict == "REDACT":
-            st.sidebar.warning("REDACT · Protected")
-        else:
-            st.sidebar.success("ALLOW · Protected")
-    else:
-        st.sidebar.warning("No Fenceline evidence was returned.")
-
-    st.sidebar.subheader("Counterfactual")
-    left, right = st.sidebar.columns(2)
-    with left:
-        st.caption("Would be sent without protection")
-        st.code(latest["original"], language=None, wrap_lines=True)
-    with right:
-        st.caption("Actually sent by Fenceline")
-        if verdict == "BLOCK":
-            st.info("Nothing forwarded")
-        elif latest["sent"] is None:
-            st.info("Outbound text unavailable")
-        else:
-            st.code(latest["sent"], language=None, wrap_lines=True)
-
-    st.sidebar.subheader(
-        "Suppressed findings" if not latest["toggle_on"] else "Findings"
-    )
     findings = findings_from(evidence)
     if not findings:
         st.sidebar.caption("No findings.")
     for finding in findings:
-        risk_type = str(finding.get("risk_type", "unknown")).replace("_", " ").title()
-        severity = str(finding.get("severity", "unknown")).upper()
-        with st.sidebar.expander(f"{severity} · {risk_type}"):
+        with st.sidebar.expander(finding_label(finding)):
             st.write(finding.get("description", "No description provided."))
             st.caption(f"Detector: {finding.get('detector', 'unknown')}")
 
@@ -174,6 +200,40 @@ def initialize_state() -> None:
         st.session_state.messages = []
     if "latest" not in st.session_state:
         st.session_state.latest = None
+    if "latest_chat" not in st.session_state:
+        st.session_state.latest_chat = None
+    if "session_ledger" not in st.session_state:
+        st.session_state.session_ledger = []
+
+
+def render_chat_evidence() -> None:
+    latest = st.session_state.latest_chat
+    if not latest:
+        return
+
+    evidence = latest["evidence"]
+    verdict = evidence.get("verdict")
+
+    if verdict in {"REDACT", "BLOCK"}:
+        st.subheader("Counterfactual")
+        left, right = st.columns(2)
+        left.caption("Would have been sent")
+        left.code(latest["original"], language=None, wrap_lines=True)
+        right.caption("Actually sent")
+        if verdict == "BLOCK":
+            right.info("Nothing was forwarded.")
+        elif latest["sent"] is None:
+            right.info("Outbound text unavailable.")
+        else:
+            right.code(latest["sent"], language=None, wrap_lines=True)
+
+    render_metrics(evidence)
+
+    findings = findings_from(evidence)
+    if findings:
+        st.subheader("Findings")
+        for finding in findings:
+            render_finding(finding)
 
 
 def chat_tab(model: str) -> None:
@@ -185,6 +245,8 @@ def chat_tab(model: str) -> None:
             "OFF · Counterfactual demo: raw text is shown as what would have "
             "left, but Fenceline still protects every request."
         )
+
+    render_chat_evidence()
 
     for message in st.session_state.messages:
         with st.chat_message(message["role"]):
@@ -209,7 +271,8 @@ def chat_tab(model: str) -> None:
         status, payload = post_chat(API_BASE_URL, model, outbound_messages)
 
     evidence = evidence_from(payload)
-    set_latest_evidence(prompt, evidence, protection)
+    record_session_request(evidence)
+    set_latest_evidence(prompt, evidence, protection, source="chat")
 
     if status == 403:
         st.session_state.messages[-1]["not_forwarded"] = True
@@ -265,7 +328,8 @@ def inspect_tab(model: str) -> None:
         )
 
     evidence = evidence_from(payload)
-    set_latest_evidence(text, evidence, True)
+    record_session_request(evidence)
+    set_latest_evidence(text, evidence, True, source="inspect")
     verdict = evidence.get("verdict")
 
     if status == 403:
@@ -281,14 +345,7 @@ def inspect_tab(model: str) -> None:
         st.warning("The response did not include Fenceline evidence.")
 
     if evidence:
-        metric_columns = st.columns(4)
-        metric_columns[0].metric("Verdict", str(verdict or "Unknown"))
-        metric_columns[1].metric("Findings", len(findings_from(evidence)))
-        latency = evidence.get("latency_ms")
-        metric_columns[2].metric(
-            "Latency", f"{latency:.1f} ms" if isinstance(latency, (int, float)) else "—"
-        )
-        metric_columns[3].metric("Mode", str(evidence.get("mode", "—")))
+        render_metrics(evidence)
 
         st.subheader("Finding report")
         findings = findings_from(evidence)
@@ -303,7 +360,12 @@ def inspect_tab(model: str) -> None:
             st.markdown(f"**Mode:** `{evidence.get('mode', '—')}`")
 
 
-st.set_page_config(page_title="Fenceline", page_icon="🛡️", layout="wide")
+st.set_page_config(
+    page_title="Fenceline",
+    page_icon="🛡️",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 initialize_state()
 
 st.title("Fenceline")
