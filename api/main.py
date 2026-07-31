@@ -52,6 +52,9 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
+from slowapi import Limiter
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 
 from core.detectors import redact
 from core.ledger import initialize as initialize_ledger
@@ -75,7 +78,25 @@ _CORS_ORIGINS = [
 if "*" in _CORS_ORIGINS:
     raise ValueError("FENCELINE_CORS_ORIGINS must list explicit origins")
 
+_RATE_LIMIT = os.environ.get("FENCELINE_RATE_LIMIT", "10/minute").strip()
+if not _RATE_LIMIT:
+    raise ValueError("FENCELINE_RATE_LIMIT must not be empty")
+
+_DAILY_CAP = int(os.environ.get("FENCELINE_DAILY_CAP", "500"))
+if _DAILY_CAP < 1:
+    raise ValueError("FENCELINE_DAILY_CAP must be a positive integer")
+
+_DAILY_LIMIT = f"{_DAILY_CAP}/day"
+_PER_IP_LIMIT_MESSAGE = (
+    f"Rate limit exceeded for this client ({_RATE_LIMIT}). Please retry later."
+)
+_DAILY_LIMIT_MESSAGE = (
+    "This Fenceline demo has reached its daily usage limit of "
+    f"{_DAILY_CAP} requests. Please try again after the daily limit resets."
+)
+
 _BACKEND_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
+limiter = Limiter(key_func=get_remote_address)
 
 
 @asynccontextmanager
@@ -87,6 +108,7 @@ async def _lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Fenceline", lifespan=_lifespan)
+app.state.limiter = limiter
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_CORS_ORIGINS,
@@ -124,6 +146,19 @@ def _error(status: int, message: str, error_type: str, extra: dict | None = None
     return JSONResponse(status_code=status, content=body)
 
 
+def _rate_limit_error(request: Request, exc: RateLimitExceeded) -> JSONResponse:
+    """Keep SlowAPI rejections compatible with the OpenAI error envelope."""
+    error_type = (
+        "demo_usage_limit"
+        if exc.detail == _DAILY_LIMIT_MESSAGE
+        else "rate_limit_exceeded"
+    )
+    return _error(429, str(exc.detail), error_type)
+
+
+app.add_exception_handler(RateLimitExceeded, _rate_limit_error)
+
+
 def _backend() -> tuple[str, str | None]:
     """Resolve (base_url, api_key_env_name) for the configured mode (R8)."""
     mode = os.environ.get("FENCELINE_MODE", "openai")
@@ -155,7 +190,13 @@ async def ledger(limit: int = 100) -> dict[str, list[dict[str, Any]]]:
 
 
 @app.post("/v1/chat/completions")
-async def chat_completions(body: ChatRequest, raw: Request):
+@limiter.limit(
+    _DAILY_LIMIT,
+    key_func=lambda: "fenceline-demo-global",
+    error_message=_DAILY_LIMIT_MESSAGE,
+)
+@limiter.limit(_RATE_LIMIT, error_message=_PER_IP_LIMIT_MESSAGE)
+async def chat_completions(body: ChatRequest, request: Request):
     if body.stream:
         return _error(400, "Streaming is not supported in Fenceline v1.",
                       "invalid_request_error")
@@ -217,7 +258,7 @@ async def chat_completions(body: ChatRequest, raw: Request):
     outbound["stream"] = False
 
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-    http: httpx.AsyncClient = raw.app.state.http
+    http: httpx.AsyncClient = request.app.state.http
     try:
         response = await http.post(
             f"{base_url}/chat/completions", json=outbound, headers=headers
