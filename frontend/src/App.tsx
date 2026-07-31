@@ -9,6 +9,7 @@ import type {
   FencelineResponse,
 } from './api.ts'
 import ProtectionNotification from './ProtectionNotification.tsx'
+import type { ProtectionPresentation } from './ProtectionNotification.tsx'
 import './App.css'
 
 type MessageState = 'blocked' | 'error'
@@ -17,6 +18,7 @@ type DisplayMessage = ChatMessage & {
   state?: MessageState
   protection?: {
     originalText: string
+    presentation: ProtectionPresentation
     result: FencelineResult
   }
 }
@@ -35,6 +37,7 @@ function App() {
   const [wireHistory, setWireHistory] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  const [protectionEnabled, setProtectionEnabled] = useState(true)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -47,6 +50,9 @@ function App() {
     const userMessage: ChatMessage = { role: 'user', content }
     const priorWireHistory = wireHistory
     const requestMessages = [...priorWireHistory, userMessage]
+    const presentation: ProtectionPresentation = protectionEnabled
+      ? 'notification'
+      : 'demonstration'
 
     setDisplayHistory((current) => [...current, userMessage])
     setDraft('')
@@ -64,6 +70,7 @@ function App() {
             state: 'blocked',
             protection: {
               originalText: content,
+              presentation,
               result: response.fenceline,
             },
           },
@@ -89,6 +96,7 @@ function App() {
           content: restoredReply,
           protection: {
             originalText: content,
+            presentation,
             result: response.fenceline,
           },
         },
@@ -123,6 +131,41 @@ function App() {
 
   return (
     <main className="chat">
+      <section className="chat-controls" aria-label="Protection settings">
+        <div className="protection-toggle-row">
+          <div>
+            <span className="protection-toggle-label">Protection</span>
+            <span
+              className={[
+                'protection-toggle-status',
+                protectionEnabled
+                  ? 'protection-toggle-status--on'
+                  : 'protection-toggle-status--off',
+              ].join(' ')}
+            >
+              {protectionEnabled ? 'ON' : 'OFF'}
+            </span>
+          </div>
+          <label className="toggle">
+            <span className="sr-only">Toggle protection demonstration</span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={protectionEnabled}
+              onChange={(event) => setProtectionEnabled(event.target.checked)}
+            />
+            <span className="toggle-track" aria-hidden="true">
+              <span className="toggle-thumb" />
+            </span>
+          </label>
+        </div>
+        <p>
+          {protectionEnabled
+            ? 'Messages pass through Fenceline before reaching the model.'
+            : 'Counterfactual demonstration mode. Every request still goes through Fenceline and remains protected.'}
+        </p>
+      </section>
+
       <ol className="message-list" aria-label="Conversation">
         {displayHistory.map((message, index) => (
           <li
@@ -155,6 +198,7 @@ function App() {
               {message.protection && (
                 <ProtectionNotification
                   originalText={message.protection.originalText}
+                  presentation={message.protection.presentation}
                   result={message.protection.result}
                 />
               )}
@@ -193,7 +237,6 @@ function App() {
             autoComplete="off"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            disabled={isLoading}
           />
           <button type="submit" disabled={!draft.trim() || isLoading}>
             {isLoading ? 'Sending…' : 'Send'}

@@ -1,7 +1,11 @@
+import { useState } from 'react'
 import type { Finding, FencelineResult } from './api.ts'
+
+export type ProtectionPresentation = 'notification' | 'demonstration'
 
 interface ProtectionNotificationProps {
   originalText: string
+  presentation: ProtectionPresentation
   result: FencelineResult
 }
 
@@ -38,8 +42,12 @@ function findingKind(finding: Finding) {
 
 function ProtectionNotification({
   originalText,
+  presentation,
   result,
 }: ProtectionNotificationProps) {
+  const demonstration = presentation === 'demonstration'
+  const [isExpanded, setIsExpanded] = useState(demonstration)
+
   if (result.findings.length === 0) {
     return null
   }
@@ -49,27 +57,54 @@ function ProtectionNotification({
   const kinds = [...new Set(result.findings.map(findingKind))]
 
   return (
-    <details className="protection-notice">
+    <details
+      className={[
+        'protection-notice',
+        demonstration ? 'protection-notice--demonstration' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      open={isExpanded}
+      onToggle={(event) => setIsExpanded(event.currentTarget.open)}
+    >
       <summary>
         <span className="protection-check" aria-hidden="true">
           ✓
         </span>
-        <span>
-          Protected {count} {itemLabel} before sending · {kinds.join(', ')}
-        </span>
+        {demonstration ? (
+          <span>
+            Counterfactual demonstration · Fenceline still protected this
+            request
+          </span>
+        ) : (
+          <span>
+            Protected {count} {itemLabel} before sending · {kinds.join(', ')}
+          </span>
+        )}
         <span className="protection-chevron" aria-hidden="true">
           ›
         </span>
       </summary>
 
       <div className="protection-details">
+        {demonstration && (
+          <p className="demonstration-note">
+            Fenceline protected the request regardless. This comparison shows
+            the text that would have left without protection beside the text
+            that actually passed through the gateway.
+          </p>
+        )}
         <div className="protection-comparison">
           <div>
-            <span className="protection-label">Original</span>
+            <span className="protection-label">
+              {demonstration ? 'Would have left without protection' : 'Original'}
+            </span>
             <pre>{originalText}</pre>
           </div>
           <div>
-            <span className="protection-label">Actually sent</span>
+            <span className="protection-label">
+              {demonstration ? 'Actually sent through Fenceline' : 'Actually sent'}
+            </span>
             <pre>{result.redacted_prompt}</pre>
           </div>
         </div>

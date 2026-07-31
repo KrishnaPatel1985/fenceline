@@ -28,6 +28,98 @@ body {
   padding: 56px 24px 132px;
 }
 
+.chat-controls {
+  margin-bottom: 32px;
+  padding: 14px 16px;
+  background: #ffffff;
+  border: 1px solid #e1e4e9;
+  border-radius: 14px;
+}
+
+.protection-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.protection-toggle-label {
+  color: #242933;
+  font-weight: 680;
+}
+
+.protection-toggle-status {
+  margin-left: 9px;
+  padding: 2px 7px;
+  font-size: 0.65rem;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  border-radius: 999px;
+}
+
+.protection-toggle-status--on {
+  color: #286342;
+  background: #dff1e5;
+}
+
+.protection-toggle-status--off {
+  color: #85590d;
+  background: #f9e9b9;
+}
+
+.chat-controls p {
+  margin-top: 7px;
+  color: #6c737e;
+  font-size: 0.78rem;
+}
+
+.toggle {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.toggle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.toggle-track {
+  position: relative;
+  display: block;
+  width: 44px;
+  height: 24px;
+  background: #b7bdc5;
+  border-radius: 999px;
+  transition: background 160ms ease;
+}
+
+.toggle-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  background: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgb(18 25 38 / 24%);
+  transition: transform 160ms ease;
+}
+
+.toggle input:checked + .toggle-track {
+  background: #3f8b60;
+}
+
+.toggle input:checked + .toggle-track .toggle-thumb {
+  transform: translateX(20px);
+}
+
+.toggle input:focus-visible + .toggle-track {
+  outline: 3px solid rgb(63 139 96 / 24%);
+  outline-offset: 2px;
+}
+
 .message-list {
   display: flex;
   flex-direction: column;
@@ -190,6 +282,36 @@ body {
 
 .protection-notice[open] .protection-chevron {
   transform: rotate(90deg);
+}
+
+.protection-notice--demonstration {
+  color: #6d490c;
+  background: #fff8e5;
+  border: 2px solid #e4bc62;
+  box-shadow: 0 6px 18px rgb(104 73 17 / 12%);
+}
+
+.protection-notice--demonstration summary {
+  padding: 12px 13px;
+  font-size: 0.86rem;
+}
+
+.protection-notice--demonstration .protection-check {
+  background: #b57a14;
+}
+
+.protection-notice--demonstration .protection-details {
+  color: #4e3b19;
+  border-top-color: #ead59f;
+}
+
+.demonstration-note {
+  margin: 11px 0 0;
+  padding: 9px 10px;
+  color: #654b1d;
+  font-size: 0.76rem;
+  background: rgb(255 255 255 / 58%);
+  border-radius: 7px;
 }
 
 .protection-details {
@@ -355,11 +477,6 @@ body {
 .composer input:focus {
   border-color: #757d89;
   outline: 3px solid rgb(68 76 90 / 12%);
-}
-
-.composer input:disabled {
-  cursor: wait;
-  background: #f2f3f5;
 }
 
 .composer button {
