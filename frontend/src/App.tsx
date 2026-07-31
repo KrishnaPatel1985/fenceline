@@ -10,6 +10,8 @@ import type {
 } from './api.ts'
 import ProtectionNotification from './ProtectionNotification.tsx'
 import type { ProtectionPresentation } from './ProtectionNotification.tsx'
+import InspectView from './InspectView.tsx'
+import Tabs from './Tabs.tsx'
 import './App.css'
 
 type MessageState = 'blocked' | 'error'
@@ -129,8 +131,8 @@ function App() {
     }
   }
 
-  return (
-    <main className="chat">
+  const chatView = (
+    <section className="chat">
       <section className="chat-controls" aria-label="Protection settings">
         <div className="protection-toggle-row">
           <div>
@@ -243,8 +245,10 @@ function App() {
           </button>
         </form>
       </div>
-    </main>
+    </section>
   )
+
+  return <Tabs chat={chatView} inspect={<InspectView />} />
 }
 
 export default App

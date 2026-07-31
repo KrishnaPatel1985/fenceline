@@ -21,11 +21,64 @@ body {
   background: #f7f8fa;
 }
 
+.tabs-shell {
+  min-height: 100svh;
+}
+
+.tab-list {
+  display: flex;
+  gap: 4px;
+  width: min(100%, 800px);
+  margin: 0 auto;
+  padding: 22px 24px 0;
+  border-bottom: 1px solid #dfe3e8;
+}
+
+.tab {
+  position: relative;
+  padding: 10px 15px 11px;
+  color: #717985;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 650;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.tab::after {
+  position: absolute;
+  right: 10px;
+  bottom: -1px;
+  left: 10px;
+  height: 2px;
+  content: '';
+  background: transparent;
+  border-radius: 999px;
+}
+
+.tab:hover {
+  color: #303640;
+}
+
+.tab:focus-visible {
+  outline: 3px solid rgb(68 76 90 / 14%);
+  outline-offset: -2px;
+}
+
+.tab--active {
+  color: #20242c;
+}
+
+.tab--active::after {
+  background: #3f8b60;
+}
+
 .chat {
   width: min(100%, 800px);
   min-height: 100svh;
   margin: 0 auto;
-  padding: 56px 24px 132px;
+  padding: 28px 24px 132px;
 }
 
 .chat-controls {
@@ -438,6 +491,205 @@ body {
   font-weight: 650;
 }
 
+.inspect {
+  width: min(100%, 800px);
+  min-height: calc(100svh - 64px);
+  margin: 0 auto;
+  padding: 28px 24px 72px;
+}
+
+.inspect-form {
+  display: grid;
+  gap: 10px;
+}
+
+.inspect-form label {
+  color: #2d333d;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.inspect-form textarea {
+  width: 100%;
+  min-height: 168px;
+  padding: 14px 16px;
+  resize: vertical;
+  color: #20242c;
+  font: inherit;
+  line-height: 1.5;
+  background: #ffffff;
+  border: 1px solid #d7dbe1;
+  border-radius: 12px;
+  box-shadow: 0 5px 16px rgb(24 32 48 / 5%);
+}
+
+.inspect-form textarea:focus {
+  border-color: #757d89;
+  outline: 3px solid rgb(68 76 90 / 12%);
+}
+
+.inspect-form button {
+  justify-self: start;
+  padding: 10px 16px;
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 680;
+  background: #20242c;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.inspect-form button:hover:not(:disabled) {
+  background: #353b46;
+}
+
+.inspect-form button:disabled {
+  color: #999fa8;
+  background: #e4e6e9;
+  cursor: not-allowed;
+}
+
+.inspect-error,
+.inspect-blocked {
+  margin-top: 22px;
+  color: #8d2027;
+  background: #fff2f2;
+  border: 1px solid #efb9bd;
+  border-radius: 10px;
+}
+
+.inspect-error {
+  padding: 12px 14px;
+}
+
+.inspect-blocked {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 14px;
+}
+
+.inspect-blocked strong {
+  font-size: 0.78rem;
+  letter-spacing: 0.05em;
+}
+
+.inspect-report {
+  display: grid;
+  gap: 18px;
+  margin-top: 26px;
+}
+
+.inspect-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.inspect-metrics div {
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid #dfe3e8;
+  border-radius: 10px;
+}
+
+.inspect-metrics dt,
+.inspect-finding dt {
+  color: #737b87;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.inspect-metrics dd {
+  margin: 4px 0 0;
+  color: #232933;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.inspect-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.inspect-label {
+  display: block;
+  margin-bottom: 6px;
+  color: #68717d;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.inspect-comparison pre {
+  min-height: 112px;
+  margin: 0;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: #28303a;
+  font: 0.78rem/1.5 var(--mono);
+  background: #ffffff;
+  border: 1px solid #dfe3e8;
+  border-radius: 10px;
+}
+
+.inspect-findings {
+  display: grid;
+  gap: 10px;
+}
+
+.inspect-finding {
+  background: #ffffff;
+  border: 1px solid #dfe3e8;
+  border-radius: 10px;
+}
+
+.inspect-finding summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 11px 13px;
+  color: #303741;
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.inspect-finding > dl {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0 13px 13px;
+}
+
+.inspect-finding > dl div {
+  padding-top: 9px;
+  border-top: 1px solid #eceef1;
+}
+
+.inspect-finding dd {
+  margin: 3px 0 0;
+  color: #303741;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.inspect-empty {
+  padding: 12px 14px;
+  color: #68717d;
+  background: #ffffff;
+  border: 1px solid #dfe3e8;
+  border-radius: 10px;
+}
+
 .composer {
   position: fixed;
   right: 0;
@@ -529,8 +781,12 @@ body {
 }
 
 @media (max-width: 600px) {
+  .tab-list {
+    padding-inline: 16px;
+  }
+
   .chat {
-    padding: 32px 16px 116px;
+    padding: 22px 16px 116px;
   }
 
   .message-list {
@@ -555,5 +811,19 @@ body {
 
   .composer button {
     padding-inline: 16px;
+  }
+
+  .inspect {
+    padding: 22px 16px 48px;
+  }
+
+  .inspect-metrics,
+  .inspect-comparison {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .inspect-blocked {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
