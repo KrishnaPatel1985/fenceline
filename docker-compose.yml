@@ -1,0 +1,15 @@
+services:
+  gateway:
+    build:
+      context: .
+    env_file:
+      - .env
+    environment:
+      FENCELINE_LEDGER_PATH: /home/fenceline/fenceline.db
+    ports:
+      - "8000:8000"
+    volumes:
+      - ledger-data:/home/fenceline
+
+volumes:
+  ledger-data:

@@ -9,6 +9,8 @@ An OpenAI-compatible HTTP checkpoint that redacts recognized secrets, evaluates 
 | p50 latency | 1,348 ms |
 | p95 latency | 3,343 ms |
 
+**Live demo:** [https://fenceline-nine.vercel.app](https://fenceline-nine.vercel.app)
+
 _Measured on the 150 labeled prompts in `evals/dataset.jsonl`. No LLM Guard comparison has been run._
 
 ## Adopt it in one line
@@ -27,18 +29,13 @@ cp .env.example .env
 
 Set `OPENAI_API_KEY` in `.env`. `FENCELINE_MODEL` selects the model used by the two guard agents; the model in each client request still selects the downstream model.
 
-### 2. Run with Docker
+### 2. Run with Docker Compose
 
 ```bash
-docker build -t fenceline .
-docker run --env-file .env \
-  -e FENCELINE_LEDGER_PATH=/home/fenceline/fenceline.db \
-  -p 8000:8000 fenceline
+docker compose up
 ```
 
-The gateway is then available at `http://localhost:8000/v1`.
-
-`docker compose up` is not currently available because this checkout does not include a Compose file.
+Compose builds the gateway, loads `.env`, and stores its ledger in a named volume. The gateway is then available at `http://localhost:8000/v1`.
 
 ### 3. Or run locally
 
@@ -51,7 +48,7 @@ uvicorn api.main:app --host 0.0.0.0 --port 8000
 
 On Windows, activate the environment with `venv\Scripts\activate`.
 
-Run the Streamlit client in a second terminal:
+Run the retained Streamlit prototype in a second terminal:
 
 ```bash
 streamlit run app.py
@@ -63,6 +60,10 @@ Run the evaluation, optionally using a small subset first:
 python evals/run_eval.py --limit 20
 python evals/run_eval.py
 ```
+
+## Frontend clients
+
+The current UI is the React application in `frontend/`. It replaced `app.py`, the original Streamlit prototype, without requiring any backend changes: both are unprivileged clients that communicate with Fenceline exclusively over HTTP. The prototype is retained alongside the React frontend as evidence of that separation.
 
 ## Architecture
 
@@ -146,9 +147,11 @@ Fenceline is a v1 project, not a production-hardened security boundary.
 
 ## Hosted demo disclosure
 
-No hosted demo is currently identified in this repository. If a hosted demo is deployed against a third-party API, the following disclosure applies:
+The live demo is available at [https://fenceline-nine.vercel.app](https://fenceline-nine.vercel.app).
 
-> The hosted demo runs against a third-party API. Some free tiers permit training on submitted prompts — which is precisely the risk this project addresses. That is why redaction is deterministic and occurs before any outbound call: what reaches the provider has already been sanitized. Set `MODE=local` to remove the third party entirely.
+The hosted demo runs against a third-party API. Some free tiers permit training on submitted prompts — which is precisely the risk this project addresses. That is why redaction is deterministic and occurs before any outbound call: what reaches the provider has already been sanitized. Do not paste real credentials. Self-host with `MODE=local` to remove the third party entirely.
+
+The demo backend sleeps after inactivity, so the first request may take up to a minute. Its free tier has no persistent disk, so the ledger resets whenever the backend restarts.
 
 ## From GuardGemma to Fenceline
 
