@@ -61,8 +61,15 @@ def _open() -> Iterator[sqlite3.Connection]:
 
 def initialize() -> None:
     """Create the ledger table if this is a new database."""
-    with _open() as connection:
-        connection.execute(_CREATE_TABLE)
+    try:
+        with _open() as connection:
+            connection.execute(_CREATE_TABLE)
+    except sqlite3.OperationalError as exc:
+        database_path = _database_path().absolute()
+        raise RuntimeError(
+            "Unable to open the Fenceline ledger database. "
+            f"FENCELINE_LEDGER_PATH resolved to {str(database_path)!r}: {exc}"
+        ) from None
 
 
 def record(result: FirewallResult) -> None:
