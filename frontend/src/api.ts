@@ -70,11 +70,13 @@ export type FencelineResponse = ChatCompletionResponse | BlockResponse
 export async function sendMessages(
   messages: ChatMessage[],
   model = 'gpt-4o-mini',
+  signal?: AbortSignal,
 ): Promise<FencelineResponse> {
   const response = await fetch(`${API_URL}/v1/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, messages, stream: false }),
+    signal,
   })
 
   let payload: unknown
