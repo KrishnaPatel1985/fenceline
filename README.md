@@ -9,6 +9,8 @@ An OpenAI-compatible HTTP checkpoint that redacts recognized secrets, evaluates 
 | p50 latency | 1,348 ms |
 | p95 latency | 3,343 ms |
 
+<!-- Demo recording placeholder: add a GIF or video URL here. -->
+
 **Live demo:** [https://fenceline-nine.vercel.app](https://fenceline-nine.vercel.app)
 
 _Measured on the 150 labeled prompts in `evals/dataset.jsonl`. No LLM Guard comparison has been run._
@@ -22,7 +24,7 @@ Change your OpenAI client's base URL to Fenceline; change nothing else.
 ### 1. Clone and configure
 
 ```bash
-git clone <this-repository-url> fenceline
+git clone https://github.com/KrishnaPatel1985/fenceline.git
 cd fenceline
 cp .env.example .env
 ```
@@ -109,21 +111,29 @@ The SQLite ledger records a timestamp, input hash, finding types, verdict, laten
 
 Fenceline is a v1 project, not a production-hardened security boundary.
 
+### Measured gaps
+
 - 5 of 15 self-attacks bypassed the guards.
 - 13 of 50 malicious prompts were missed.
 - 7 of 35 hard negatives were over-blocked.
 - A real over-blocking case was found by hand that the 35 hard negatives do not cover, so the false-positive rate understates real-world over-blocking.
+- `MODE=local` exists but is untested by the author.
+- The evaluation set is small and project-authored. The reported numbers should not be generalized beyond it.
+- LLM Guard was not run as a baseline, so this project makes no comparative performance claim.
+
+### Scope
+
 - Only the newest user message is evaluated. Earlier conversation turns are forwarded as supplied.
 - Message content must be text.
-- Streaming is not supported.
-- `MODE=local` exists but is untested by the author.
-- Output-side scanning is not implemented.
-- Tool and function-call authorization is not implemented.
 - Non-English behavior has not been evaluated.
 - Layer 0 recognizes only the credential and personal-data formats represented by its maintained patterns.
 - Guard agents still read attacker-controlled text and can be manipulated despite delimiting and structured output.
-- The evaluation set is small and project-authored. The reported numbers should not be generalized beyond it.
-- LLM Guard was not run as a baseline, so this project makes no comparative performance claim.
+
+### Not implemented
+
+- Streaming is not supported.
+- Output-side scanning is not implemented.
+- Tool and function-call authorization is not implemented.
 
 ## Threat model
 
@@ -156,3 +166,7 @@ The demo backend sleeps after inactivity, so the first request may take up to a 
 ## From GuardGemma to Fenceline
 
 [GuardGemma](https://github.com/KrishnaPatel1985/GuardGemma) was the single-file Gemma 4 hackathon prototype. Fenceline replaces the model-bound prototype with a model-agnostic HTTP gateway: deterministic redaction before agent inspection, two specialized guard agents, a plain-Python final verdict, round-trip restoration, a metadata-only SQLite ledger, and a reproducible labeled evaluation.
+
+## License
+
+Fenceline is licensed under the MIT License. See [LICENSE](LICENSE).
